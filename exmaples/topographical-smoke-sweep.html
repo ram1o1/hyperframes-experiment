@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Japan Volumetric Gas Flow - Perfected</title>
+    
+    <!-- MapLibre GL CSS -->
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    
+    <style>
+        body, html { 
+            margin: 0; 
+            padding: 0; 
+            background: #000; 
+            overflow: hidden; 
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+
+        [data-composition-id="japan-gas-flow"] {
+            width: 1920px;
+            height: 1080px;
+            position: relative;
+            background-color: #050505;
+            overflow: hidden;
+        }
+
+        .map-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        #map-paint {
+            z-index: 2;
+            mix-blend-mode: screen; 
+            -webkit-mask: url(#smoke-mask);
+            mask: url(#smoke-mask);
+        }
+
+        #map-base {
+            z-index: 1;
+        }
+
+        .vignette {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            box-shadow: inset 0 0 500px rgba(0,0,0,0.9);
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .scene-content {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            padding: 120px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            box-sizing: border-box;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .title {
+            font-size: 90px;
+            font-weight: 800;
+            color: #ffffff;
+            margin: 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0px 4px 20px rgba(0,0,0,0.9);
+        }
+    </style>
+</head>
+<body>
+
+    <div data-composition-id="japan-gas-flow" data-width="1920" data-height="1080" data-start="0" data-duration="10" data-track-index="0">
+        
+        <!-- THE GAS ENGINE -->
+        <svg style="position: absolute; width: 0; height: 0;">
+            <defs>
+                <filter id="smoke-edge" x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur in="SourceGraphic" stdDeviation="60" result="blurred" />
+                    <feTurbulence type="fractalNoise" baseFrequency="0.005" numOctaves="5" result="noise" />
+                    <feDisplacementMap in="blurred" in2="noise" scale="500" xChannelSelector="R" yChannelSelector="G" />
+                </filter>
+
+                <mask id="smoke-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080">
+                    <circle id="reveal-circle" cx="600" cy="850" r="0" fill="white" filter="url(#smoke-edge)" />
+                </mask>
+            </defs>
+        </svg>
+
+        <!-- Base Map: Satellite + Black Border -->
+        <div id="map-base" class="map-layer"></div>
+        
+        <!-- Paint Map: High-Res Fog Fill -->
+        <div id="map-paint" class="map-layer"></div>
+        
+        <div class="vignette"></div>
+        <div class="scene-content">
+            <h1 class="title" id="title">TERRITORY COVERAGE</h1>
+        </div>
+        
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+
+    <script>
+        const mapConfig = {
+        center: [138.2529, 36.2048],
+        zoom: 4.8,
+        interactive: false,
+        fadeDuration: 0
+    };
+
+    // Unified country shapes (no internal states)
+    const unifiedWorldUrl = 'https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson';
+
+    // ---------------------------------------------------------
+    // 1. BASE MAP (Satellite + Perfect Black Outline)
+    // ---------------------------------------------------------
+    const mapBase = new maplibregl.Map({
+        container: 'map-base',
+        style: {
+            version: 8,
+            sources: {
+                'satellite': {
+                    type: 'raster',
+                    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                    tileSize: 256
+                }
+            },
+            layers: [{ id: 'satellite-layer', type: 'raster', source: 'satellite' }]
+        },
+        ...mapConfig
+    });
+    window.mapBase = mapBase;
+
+    mapBase.on('load', () => {
+        mapBase.addSource('world-countries', { type: 'geojson', data: unifiedWorldUrl });
+        
+        mapBase.addLayer({
+            id: 'japan-border',
+            type: 'line',
+            source: 'world-countries',
+            filter: ['==', 'ISO3166-1-Alpha-3', 'JPN'],
+            paint: { 
+                'line-color': '#000000', 
+                'line-width': 3.5,      
+                'line-opacity': 0 // <-- Start completely invisible
+            }
+        });
+    });
+
+    // ---------------------------------------------------------
+    // 2. PAINT MAP (The Fog Fill)
+    // ---------------------------------------------------------
+    const mapPaint = new maplibregl.Map({
+        container: 'map-paint',
+        style: { version: 8, sources: {}, layers: [] },
+        ...mapConfig
+    });
+
+    mapPaint.on('load', () => {
+        mapPaint.addSource('world-countries', { type: 'geojson', data: unifiedWorldUrl });
+        
+        mapPaint.addLayer({
+            id: 'japan-fill-layer',
+            type: 'fill',
+            source: 'world-countries',
+            filter: ['==', 'ISO3166-1-Alpha-3', 'JPN'],
+            paint: { 
+                'fill-color': '#e2e8f0', 
+                'fill-opacity': 0.85 
+            }
+        });
+    });
+
+    // ---------------------------------------------------------
+    // ANIMATION CHOREOGRAPHY
+    // ---------------------------------------------------------
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    window.__timelines["japan-gas-flow"] = tl;
+
+    tl.from("#title", { y: 40, opacity: 0, duration: 1.2, ease: "power3.out" }, 0.5);
+
+    // PHASE 1: THE GAS MASK REVEAL
+    tl.to("#reveal-circle", { 
+        attr: { r: 1500, cx: 1200, cy: 300 }, 
+        duration: 5.5, 
+        ease: "power2.inOut" 
+    }, 1.0);
+
+    // PHASE 2: DENSITY BUILDUP & BORDER REVEAL
+    // 1. Fade the smoke container itself
+    tl.fromTo("#map-paint", 
+        { opacity: 0.2 }, 
+        { opacity: 1, duration: 4.5, ease: "power1.inOut" }, 
+        1.5
+    );
+
+    // 2. Synchronously fade the MapLibre border line via a GSAP proxy
+    const borderProxy = { opacity: 0 };
+    tl.to(borderProxy, {
+        opacity: 0.85,
+        duration: 4.5,
+        ease: "power1.inOut",
+        onUpdate: () => {
+            // We push the current GSAP value directly into the WebGL map layer on every frame
+            if (mapBase.getLayer('japan-border')) {
+                mapBase.setPaintProperty('japan-border', 'line-opacity', borderProxy.opacity);
+            }
+        }
+    }, 1.5);
+
+    </script>
+</body>
+</html>

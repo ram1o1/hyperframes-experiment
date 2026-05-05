@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>India Coastal States Animation</title>
+  
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  
+  <style>
+    body { 
+      margin: 0; 
+      background: #000; 
+      overflow: hidden; 
+    }
+    
+    /* CRITICAL FIX: The root composition must have explicit dimensions for Puppeteer */
+    #main-scene {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .scene-content {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      position: relative;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    /* Solid black overlay to handle the fade effect safely */
+    #fade-overlay {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+      background: #000;
+      z-index: 10;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  
+  <div id="main-scene" 
+       data-composition-id="india-coastal-map" 
+       data-start="0" 
+       data-duration="6" 
+       data-width="1920" 
+       data-height="1080"
+       data-track-index="0">
+    
+    <div class="scene-content">
+      <div id="map"></div>
+      <div id="fade-overlay"></div>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true }); 
+    window.__timelines["india-coastal-map"] = tl;
+
+    const statesAnim = {
+      Gujarat: 0, Maharashtra: 0, Goa: 0, Karnataka: 0, Kerala: 0,
+      TamilNadu: 0, AndhraPradesh: 0, Odisha: 0, WestBengal: 0
+    };
+
+    const coastalStates = [
+      "Gujarat", "Maharashtra", "Goa", "Karnataka", "Kerala", 
+      "Tamil Nadu", "Andhra Pradesh", "Odisha", "West Bengal"
+    ];
+
+    const colorsRGB = {
+      "Gujarat": "255, 87, 51",
+      "Maharashtra": "51, 255, 87",
+      "Goa": "51, 87, 255",
+      "Karnataka": "255, 51, 168",
+      "Kerala": "168, 51, 255",
+      "Tamil Nadu": "51, 255, 245",
+      "Andhra Pradesh": "255, 143, 51",
+      "Odisha": "143, 255, 51",
+      "West Bengal": "255, 51, 51"
+    };
+
+    // Fade the overlay to 0 (transparent), leaving the map always active underneath
+    tl.to("#fade-overlay", { opacity: 0, duration: 1, ease: "power2.out" }, 0.2);
+
+    // Stagger the coastal state reveals
+    coastalStates.forEach((state, index) => {
+      const animKey = state.replace(' ', ''); 
+      tl.to(statesAnim, {
+        [animKey]: 0.8, 
+        duration: 0.8,
+        ease: "power2.out",
+        onUpdate: updateMapLayer 
+      }, 1.5 + (index * 0.25)); 
+    });
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      preserveDrawingBuffer: true, 
+      fadeDuration: 0, 
+      style: {
+        version: 8,
+        sources: {
+          'esri-satellite': {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256
+          }
+        },
+        layers: [{
+          id: 'satellite',
+          type: 'raster',
+          source: 'esri-satellite',
+          minzoom: 0,
+          maxzoom: 22
+        }]
+      },
+      center: [80, 21],
+      zoom: 4.8,
+      interactive: false 
+    });
+
+    window.map = map; 
+
+    map.on('load', () => {
+      map.addSource('india', {
+        type: 'geojson',
+        data: 'https://raw.githubusercontent.com/geohacker/india/master/state/india_telengana.geojson'
+      });
+
+      map.addLayer({
+        id: 'coastal-states-fill',
+        type: 'fill',
+        source: 'india',
+        paint: {
+          'fill-color': 'rgba(0,0,0,0)',
+          'fill-outline-color': 'rgba(255,255,255,0.8)'
+        }
+      });
+    });
+
+    function updateMapLayer() {
+      if (!map || !map.isStyleLoaded() || !map.getLayer('coastal-states-fill')) return;
+
+      let matchExpr = ['match', ['get', 'NAME_1']]; 
+
+      coastalStates.forEach(state => {
+        const animKey = state.replace(' ', '');
+        const opacity = statesAnim[animKey];
+        
+        const geoJsonName = (state === "Odisha") ? "Orissa" : state;
+        
+        matchExpr.push(geoJsonName); 
+        matchExpr.push(`rgba(${colorsRGB[state]}, ${opacity})`); 
+      });
+
+      matchExpr.push('rgba(0,0,0,0)'); 
+
+      map.setPaintProperty('coastal-states-fill', 'fill-color', matchExpr);
+    }
+  </script>
+</body>
+</html>

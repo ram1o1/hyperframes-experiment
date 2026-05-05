@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>India's Coastline - Map Animation</title>
+  
+  <!-- MapLibre & Tailwind CSS -->
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@700;900&family=Noto+Sans+Devanagari:wght@700;900&display=swap');
+
+    body, html { 
+      margin: 0; padding: 0; 
+      background: #050505; 
+      overflow: hidden; 
+      font-family: 'Poppins', 'Noto Sans Devanagari', sans-serif;
+    }
+
+    /* Vertical Composition for YouTube Shorts */
+    #INDIA_COASTLINE {
+      width: 1080px; 
+      height: 1920px;
+      position: relative; 
+      overflow: hidden;
+      background: #000;
+    }
+
+    #map {
+      position: absolute; 
+      top: 0; left: 0;
+      width: 100%; 
+      height: 100%;
+      /* Darken the satellite imagery slightly for cinematic look */
+      filter: brightness(0.65) contrast(1.2) saturate(1.2);
+    }
+
+    /* UI Overlay Layer */
+    .scene-content {
+      position: absolute; 
+      top: 0; left: 0;
+      width: 100%; 
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* Custom Text Styling */
+    .text-glow {
+      text-shadow: 0 0 20px rgba(0, 243, 255, 0.8), 0 0 40px rgba(0, 243, 255, 0.4);
+    }
+    .text-glow-orange {
+      text-shadow: 0 0 20px rgba(255, 140, 0, 0.8), 0 0 40px rgba(255, 140, 0, 0.4);
+    }
+    .text-stroke {
+      -webkit-text-stroke: 3px #000;
+    }
+
+    /* Map Anchored Markers (ISOLATED WRAPPER SYSTEM) */
+    .map-anchor {
+      position: absolute;
+      top: 0; left: 0;
+      pointer-events: none;
+      z-index: 20;
+      will-change: transform;
+    }
+    .map-centerer {
+      position: absolute;
+      top: 0; left: 0;
+      transform: translate(-50%, -50%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* State Label Pointers */
+    .state-label-box {
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      padding: 6px 16px;
+      border-radius: 10px;
+      font-weight: 900;
+      font-size: 1.4rem; /* Reduced from 1.8rem to prevent overlap */
+      white-space: nowrap;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+      position: relative;
+    }
+    .ut-label {
+      font-size: 1.2rem; /* Reduced from 1.5rem */
+      padding: 4px 12px;
+    }
+    
+    /* Downward triangle for the pointer */
+    .pointer-down::after {
+      content: '';
+      position: absolute;
+      bottom: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 10px 10px 0;
+      border-style: solid;
+      border-color: rgba(0,0,0,0.7) transparent transparent transparent;
+    }
+
+    /* UT Blinking Dot */
+    .ut-dot {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 24px;
+      height: 24px;
+      background: #00f3ff;
+      border-radius: 50%;
+      box-shadow: 0 0 15px #00f3ff;
+    }
+    .ut-pulse {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 243, 255, 0.6);
+      border-radius: 50%;
+      z-index: -1;
+    }
+
+    /* Vignette Effect */
+    .vignette {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: radial-gradient(circle, rgba(0,0,0,0) 40%, rgba(0,0,0,0.8) 100%);
+      pointer-events: none;
+      z-index: 5;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Render composition container -->
+  <div id="INDIA_COASTLINE" data-composition-id="INDIA_COASTLINE"
+       data-width="1080" data-height="1920"
+       data-start="0" data-duration="45" data-track-index="0">
+
+    <div id="map"></div>
+    <div class="vignette"></div>
+
+    <!-- Map Anchored Elements (Isolated Wrappers to fix Scale jumps) -->
+    
+    <!-- State Name Pointers -->
+    <div id="anchor-label-Gujarat" class="map-anchor"><div class="map-centerer"><div id="label-Gujarat" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(255, 140, 0); text-shadow: 0 0 15px rgba(255, 140, 0, 0.6);">Gujarat</div></div></div></div>
+    <div id="anchor-label-Maharashtra" class="map-anchor"><div class="map-centerer"><div id="label-Maharashtra" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(0, 243, 255); text-shadow: 0 0 15px rgba(0, 243, 255, 0.6);">Maharashtra</div></div></div></div>
+    <div id="anchor-label-Goa" class="map-anchor"><div class="map-centerer"><div id="label-Goa" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(255, 50, 150); text-shadow: 0 0 15px rgba(255, 50, 150, 0.6);">Goa</div></div></div></div>
+    <div id="anchor-label-Karnataka" class="map-anchor"><div class="map-centerer"><div id="label-Karnataka" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(150, 255, 50); text-shadow: 0 0 15px rgba(150, 255, 50, 0.6);">Karnataka</div></div></div></div>
+    <div id="anchor-label-Kerala" class="map-anchor"><div class="map-centerer"><div id="label-Kerala" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(255, 200, 0); text-shadow: 0 0 15px rgba(255, 200, 0, 0.6);">Kerala</div></div></div></div>
+    <div id="anchor-label-TamilNadu" class="map-anchor"><div class="map-centerer"><div id="label-TamilNadu" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(200, 50, 255); text-shadow: 0 0 15px rgba(200, 50, 255, 0.6);">Tamil Nadu</div></div></div></div>
+    <div id="anchor-label-AndhraPradesh" class="map-anchor"><div class="map-centerer"><div id="label-AndhraPradesh" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(50, 100, 255); text-shadow: 0 0 15px rgba(50, 100, 255, 0.6);">Andhra Pradesh</div></div></div></div>
+    <div id="anchor-label-Orissa" class="map-anchor"><div class="map-centerer"><div id="label-Orissa" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(255, 100, 100); text-shadow: 0 0 15px rgba(255, 100, 100, 0.6);">Odisha</div></div></div></div> 
+    <div id="anchor-label-WestBengal" class="map-anchor"><div class="map-centerer"><div id="label-WestBengal" class="state-label opacity-0 scale-0"><div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-2 state-label-box pointer-down" style="color: rgb(0, 255, 150); text-shadow: 0 0 15px rgba(0, 255, 150, 0.6);">West Bengal</div></div></div></div>
+
+    <!-- Longest Coastline Badge -->
+    <div id="anchor-badge-longest" class="map-anchor">
+      <div class="map-centerer">
+        <div id="badge-longest" class="opacity-0 scale-0">
+          <div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-10 bg-gradient-to-r from-orange-500 to-red-600 text-white px-6 py-2 rounded-full font-black text-3xl border-4 border-white shadow-[0_0_30px_rgba(255,100,0,0.8)] whitespace-nowrap pointer-down">
+            👑 Longest
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- UT Markers (Now with Labels pointing to dots!) -->
+    <div id="anchor-ut-daman" class="map-anchor">
+      <div class="map-centerer">
+        <div id="ut-daman" class="ut-marker opacity-0 scale-0">
+          <div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-5 state-label-box ut-label pointer-down" style="color: rgb(255, 140, 0); text-shadow: 0 0 15px rgba(255, 140, 0, 0.6);">Daman & Diu</div>
+          <div class="ut-dot"><div class="ut-pulse"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="anchor-ut-puducherry" class="map-anchor">
+      <div class="map-centerer">
+        <div id="ut-puducherry" class="ut-marker opacity-0 scale-0">
+          <div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-5 state-label-box ut-label pointer-down" style="color: rgb(255, 140, 0); text-shadow: 0 0 15px rgba(255, 140, 0, 0.6);">Puducherry</div>
+          <div class="ut-dot"><div class="ut-pulse"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="anchor-ut-lakshadweep" class="map-anchor">
+      <div class="map-centerer">
+        <div id="ut-lakshadweep" class="ut-marker opacity-0 scale-0">
+          <div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-5 state-label-box ut-label pointer-down" style="color: rgb(255, 140, 0); text-shadow: 0 0 15px rgba(255, 140, 0, 0.6);">Lakshadweep</div>
+          <div class="ut-dot"><div class="ut-pulse"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="anchor-ut-andaman" class="map-anchor">
+      <div class="map-centerer">
+        <div id="ut-andaman" class="ut-marker opacity-0 scale-0">
+          <div class="absolute bottom-0 left-1/2 -translate-x-1/2 mb-5 state-label-box ut-label pointer-down" style="color: rgb(255, 140, 0); text-shadow: 0 0 15px rgba(255, 140, 0, 0.6);">Andaman & Nicobar</div>
+          <div class="ut-dot"><div class="ut-pulse"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Screen Space UI -->
+    <div class="scene-content pt-40">
+      
+      <!-- Scene 1: 7516 KM -->
+      <div id="text-7516" class="absolute top-1/3 flex flex-col items-center opacity-0 scale-0">
+        <h1 class="text-[#00f3ff] text-9xl font-black text-stroke text-glow italic tracking-tighter">7,516.6 KM</h1>
+        <p class="text-white text-5xl font-bold mt-4 text-stroke">India's Coastline 🌊</p>
+      </div>
+
+      <!-- Scene 2: 9 States / 4 UTs -->
+      <div id="text-stats" class="absolute top-1/4 w-full flex flex-col items-center gap-10 opacity-0">
+        <div id="stat-states" class="bg-white/10 backdrop-blur-md border-4 border-[#00f3ff] rounded-3xl px-12 py-6 text-center transform -translate-x-full">
+          <h2 class="text-white text-7xl font-black text-glow">9 States</h2>
+        </div>
+        <div id="stat-uts" class="bg-white/10 backdrop-blur-md border-4 border-[#ff8c00] rounded-3xl px-12 py-6 text-center transform translate-x-full">
+          <h2 class="text-white text-7xl font-black text-glow-orange">4 Union Territories</h2>
+        </div>
+      </div>
+
+      <!-- Scene 5: UT Names -->
+      <div id="text-ut-names" class="absolute bottom-60 flex flex-col items-center opacity-0">
+        <h2 class="text-white text-6xl font-black text-stroke text-glow-orange mb-8">4 Coastal UTs</h2>
+        <div class="flex flex-wrap justify-center gap-6 w-4/5">
+          <span class="bg-[#ff8c00] text-white text-3xl font-bold px-6 py-3 rounded-full border-2 border-white">Daman & Diu</span>
+          <span class="bg-[#ff8c00] text-white text-3xl font-bold px-6 py-3 rounded-full border-2 border-white">Puducherry</span>
+          <span class="bg-[#ff8c00] text-white text-3xl font-bold px-6 py-3 rounded-full border-2 border-white">Lakshadweep</span>
+          <span class="bg-[#ff8c00] text-white text-3xl font-bold px-6 py-3 rounded-full border-2 border-white">Andaman & Nicobar</span>
+        </div>
+      </div>
+
+      <!-- Scene 6: Outro -->
+      <div id="outro-ui" class="absolute bottom-32 flex flex-col items-center w-full opacity-0">
+        <h1 class="text-white text-8xl font-black text-stroke text-glow mb-10 text-center leading-tight">आपका राज्य<br>कौन सा है?</h1>
+        <div class="bg-red-600 text-white text-5xl font-black px-16 py-6 rounded-2xl border-4 border-white shadow-[0_10px_40px_rgba(255,0,0,0.6)] flex items-center gap-4">
+          <span>SUBSCRIBE</span>
+          <svg class="w-12 h-12 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+  <script>
+    // 1. Initialize MapLibre (Render-Safe config)
+    const map = new maplibregl.Map({
+      container: 'map',
+      preserveDrawingBuffer: true,
+      fadeDuration: 0,
+      interactive: false,
+      style: {
+        version: 8,
+        sources: {
+          'esri-satellite': {
+            type: 'raster',
+            tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+            tileSize: 256
+          }
+        },
+        layers: [{ id: 'satellite', type: 'raster', source: 'esri-satellite' }]
+      },
+      center: [85.0, 35.0], // Start zoomed out over Asia
+      zoom: 1.5,
+      pitch: 0,
+      bearing: 0
+    });
+    
+    // Critical for render.js integration
+    window.map = map;
+
+    // 2. Setup GSAP Timeline
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    window.__timelines["INDIA_COASTLINE"] = tl;
+
+    // 3. Camera Proxy & Sync function
+    const cam = { lng: 85.0, lat: 35.0, zoom: 1.5, pitch: 0, bearing: 0 };
+    
+    // MAP ANCHORS (Spaced outwards to heavily reduce overlap when zoomed out)
+    const mapMarkers = {
+      'anchor-badge-longest': [71.0, 22.5], 
+      'anchor-ut-daman': [72.8397, 20.3973],
+      'anchor-ut-puducherry': [79.8083, 11.9416],
+      'anchor-ut-lakshadweep': [72.6369, 10.5667],
+      'anchor-ut-andaman': [92.9376, 11.6670],
+      // State Label Centers (Pushed into ocean/edges to avoid collision)
+      'anchor-label-Gujarat': [70.0, 22.5],
+      'anchor-label-Maharashtra': [73.5, 18.5],
+      'anchor-label-Goa': [73.0, 15.35],
+      'anchor-label-Karnataka': [74.5, 13.5],
+      'anchor-label-Kerala': [76.0, 9.5],
+      'anchor-label-TamilNadu': [79.5, 10.0],
+      'anchor-label-AndhraPradesh': [81.0, 15.0],
+      'anchor-label-Orissa': [86.0, 19.5],
+      'anchor-label-WestBengal': [88.5, 22.0]
+    };
+
+    const syncCamera = () => {
+      map.jumpTo({
+        center: [cam.lng, cam.lat],
+        zoom: cam.zoom,
+        pitch: cam.pitch,
+        bearing: cam.bearing
+      });
+
+      // Update 2D DOM elements locked to 3D map coordinates
+      if (map.transform) {
+        Object.keys(mapMarkers).forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            const pos = map.project(mapMarkers[id]);
+            // Safe positioning: write ONLY to the outer anchor element.
+            // Inner elements are safely animated by GSAP without transform conflict!
+            el.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
+          }
+        });
+      }
+    };
+
+    // 4. GeoJSON Layers and Proxies
+    const stateNames = [
+      'Gujarat', 'Maharashtra', 'Goa', 'Karnataka', 'Kerala',
+      'Tamil Nadu', 'Andhra Pradesh', 'Orissa', 'West Bengal'
+    ];
+
+    // Unique colors for each state (RGB format for interpolation)
+    const stateColors = {
+      'Gujarat': '255, 140, 0',       // Orange
+      'Maharashtra': '0, 243, 255',   // Cyan
+      'Goa': '255, 50, 150',          // Pink
+      'Karnataka': '150, 255, 50',    // Lime Green
+      'Kerala': '255, 200, 0',        // Yellow
+      'Tamil Nadu': '200, 50, 255',   // Purple
+      'Andhra Pradesh': '50, 100, 255',// Blue
+      'Orissa': '255, 100, 100',      // Light Red
+      'West Bengal': '0, 255, 150'    // Mint
+    };
+
+    const statesAnim = {
+      'Gujarat': 0, 'Maharashtra': 0, 'Goa': 0, 'Karnataka': 0, 'Kerala': 0,
+      'Tamil Nadu': 0, 'Andhra Pradesh': 0, 'Orissa': 0, 'West Bengal': 0
+    };
+
+    const updateMapLayer = () => {
+      if (!map.isStyleLoaded() || !map.getLayer('states-fill')) return;
+
+      const fillExpr = ['match', ['get', 'NAME_1']];
+      const lineExpr = ['match', ['get', 'NAME_1']];
+      
+      stateNames.forEach((state) => {
+        const opacity = statesAnim[state];
+        const rgb = stateColors[state] || '0, 243, 255'; // Fallback to cyan
+        
+        // Fill color with assigned RGB
+        fillExpr.push(state, `rgba(${rgb}, ${opacity * 0.3})`);
+        // Solid outline with assigned RGB
+        lineExpr.push(state, `rgba(${rgb}, ${opacity})`);
+      });
+      
+      fillExpr.push('rgba(0,0,0,0)'); // default transparent
+      lineExpr.push('rgba(0,0,0,0)');
+
+      map.setPaintProperty('states-fill', 'fill-color', fillExpr);
+      map.setPaintProperty('states-outline', 'line-color', lineExpr);
+      map.setPaintProperty('states-outline', 'line-width', 4);
+    };
+
+    // Load GeoJSON data once map initializes
+    map.on('load', () => {
+      map.addSource('india', {
+        type: 'geojson',
+        data: 'https://raw.githubusercontent.com/geohacker/india/master/state/india_telengana.geojson'
+      });
+
+      map.addLayer({
+        id: 'states-fill',
+        type: 'fill',
+        source: 'india',
+        paint: {
+          'fill-color': 'rgba(0,0,0,0)',
+          'fill-outline-color': 'rgba(0,0,0,0)'
+        }
+      });
+
+      map.addLayer({
+        id: 'states-outline',
+        type: 'line',
+        source: 'india',
+        paint: {
+          'line-color': 'rgba(0,0,0,0)',
+          'line-width': 0
+        }
+      });
+      
+      // Initial position sync just in case
+      syncCamera();
+    });
+
+    // 5. Build Animation Sequence (45 seconds total)
+    
+    // SCENE 1: Zoom into India
+    tl.to(cam, { 
+      lng: 80.0, lat: 21.0, zoom: 4.8, pitch: 15, bearing: 5,
+      duration: 3.5, ease: "power3.inOut", onUpdate: syncCamera 
+    }, 0.5);
+
+    // 7516 KM Text
+    tl.fromTo("#text-7516", 
+      { scale: 0.5, opacity: 0 }, 
+      { scale: 1, opacity: 1, duration: 0.8, ease: "back.out(1.5)" }, 
+      2.5
+    );
+    tl.to("#text-7516", { scale: 1.2, opacity: 0, duration: 0.5 }, 5.5);
+
+    // SCENE 2: 9 States & 4 UTs
+    tl.to("#text-stats", { opacity: 1, duration: 0.1 }, 6.0);
+    tl.to("#stat-states", { x: 0, duration: 0.8, ease: "power3.out" }, 6.0);
+    tl.to("#stat-uts", { x: 0, duration: 0.8, ease: "power3.out" }, 6.5);
+    tl.to("#text-stats", { opacity: 0, duration: 0.5 }, 9.5);
+
+    // SCENE 3: West Coast Sweep
+    tl.to(cam, { 
+      lng: 72.0, lat: 18.0, zoom: 5.8, pitch: 45, bearing: -15, 
+      duration: 3, ease: "power2.inOut", onUpdate: syncCamera 
+    }, 9.5);
+
+    const westStates = ['Gujarat', 'Maharashtra', 'Goa', 'Karnataka', 'Kerala'];
+    westStates.forEach((state, i) => {
+      const startTime = 11.5 + (i * 1.0);
+      
+      // Illuminate state layer
+      tl.to(statesAnim, {
+        [state]: 1, duration: 0.4, onUpdate: updateMapLayer
+      }, startTime); 
+      
+      // Pop up state name label
+      const idSafe = state.replace(/\s+/g, ''); // e.g. "Tamil Nadu" -> "TamilNadu"
+      tl.to(`#label-${idSafe}`, {
+        opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.5)"
+      }, startTime);
+    });
+
+    // Gujarat Badge Animation
+    tl.fromTo("#badge-longest", 
+      { scale: 0, opacity: 0 }, 
+      { scale: 1, opacity: 1, duration: 0.6, ease: "back.out(2)" }, 
+      12.0
+    );
+    tl.to("#badge-longest", { scale: 0, opacity: 0, duration: 0.4 }, 16.5);
+
+    // SCENE 4: East Coast Sweep
+    tl.to(cam, { 
+      lng: 81.0, lat: 16.5, zoom: 5.6, pitch: 40, bearing: 15, 
+      duration: 3.5, ease: "power2.inOut", onUpdate: syncCamera 
+    }, 17.5);
+
+    const eastStates = ['Tamil Nadu', 'Andhra Pradesh', 'Orissa', 'West Bengal'];
+    eastStates.forEach((state, i) => {
+      const startTime = 20.0 + (i * 1.0);
+      
+      // Illuminate state layer
+      tl.to(statesAnim, {
+        [state]: 1, duration: 0.4, onUpdate: updateMapLayer
+      }, startTime);
+
+      // Pop up state name label
+      const idSafe = state.replace(/\s+/g, '');
+      tl.to(`#label-${idSafe}`, {
+        opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.5)"
+      }, startTime);
+    });
+
+    // SCENE 5: UTs and Zoom Out
+    tl.to(cam, { 
+      lng: 80.0, lat: 21.0, zoom: 4.6, pitch: 0, bearing: 0, 
+      duration: 3.5, ease: "power2.inOut", onUpdate: syncCamera 
+    }, 25.0);
+
+    // Smoothly scale down all existing state labels as the camera zooms out to prevent them from colliding
+    tl.to(".state-label", { scale: 0.7, duration: 3.5, ease: "power2.inOut" }, 25.0);
+
+    // Blinking UT Dots + Labels (Starting slightly smaller as well)
+    tl.to(".ut-marker", { opacity: 1, scale: 0.85, stagger: 0.2, duration: 0.5, ease: "back.out" }, 27.5);
+    
+    // Deterministic repeating pulse for HyperFrames
+    const pulseCycleDuration = 1.5;
+    const pulseTimeLeft = 45 - 27.5; 
+    const pulseRepeatCount = Math.floor(pulseTimeLeft / pulseCycleDuration) - 1;
+    
+    tl.to(".ut-pulse", { 
+      scale: 3, opacity: 0, 
+      repeat: pulseRepeatCount, 
+      duration: pulseCycleDuration, 
+      ease: "power1.out" 
+    }, 27.5);
+
+    tl.fromTo("#text-ut-names", { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.8 }, 28.5);
+    tl.to("#text-ut-names", { opacity: 0, duration: 0.5 }, 35.0);
+
+    // SCENE 6: Outro (Subscribe & Question)
+    tl.fromTo("#outro-ui", 
+      { opacity: 0, y: 50 }, 
+      { opacity: 1, y: 0, duration: 1, ease: "power3.out" }, 
+      36.0
+    );
+
+    // Keep the animation holding until 45 seconds
+    tl.set({}, {}, 45); 
+
+  </script>
+</body>
+</html>

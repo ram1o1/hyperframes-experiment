@@ -1,0 +1,9 @@
+{
+  "name": "custom-renderer",
+  "version": "1.0.0",
+  "description": "Custom MapLibre deterministic renderer",
+  "main": "render.js",
+  "dependencies": {
+    "puppeteer": "^22.0.0"
+  }
+}

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>HyperFrames Maplibre Test - India</title>
+    
+    <!-- MapLibre GL CSS -->
+    <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+    
+    <style>
+        /* Base Reset */
+        body, html { 
+            margin: 0; 
+            padding: 0; 
+            background: #000; 
+            overflow: hidden; 
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        /* Root Composition Container */
+        [data-composition-id="india-map"] {
+            width: 1920px;
+            height: 1080px;
+            position: relative;
+            overflow: hidden;
+            background-color: #050505;
+        }
+
+        /* Map Container */
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Scene Layout (Layout Before Animation Rule) */
+        .scene-content {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 80px 100px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            box-sizing: border-box;
+            pointer-events: none; /* Let map sit behind */
+            z-index: 10;
+        }
+
+        .label-container {
+            position: relative;
+            height: 110px; /* Fixed height to hold absolute overlapping labels */
+            width: 100%;
+        }
+
+        .label {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            font-size: 52px;
+            font-weight: 800;
+            color: #ffffff;
+            background: rgba(0, 0, 0, 0.75);
+            padding: 24px 48px;
+            border-radius: 8px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            border-left: 6px solid #3b82f6; /* Accent color */
+            backdrop-filter: blur(12px);
+            opacity: 0; /* Hidden by default, animated in via GSAP */
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Cinematic HUD Elements */
+        .crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 60px;
+            height: 60px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+            opacity: 0;
+        }
+        
+        .crosshair::before, .crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.6);
+        }
+        
+        .crosshair::before { top: 29px; left: 0; width: 60px; height: 2px; }
+        .crosshair::after { top: 0; left: 29px; width: 2px; height: 60px; }
+    </style>
+</head>
+<body>
+
+    <!-- Main Composition Tag -->
+    <div data-composition-id="india-map" data-width="1920" data-height="1080" data-start="0" data-duration="15" data-track-index="0">
+        
+        <!-- Map Background -->
+        <div id="map"></div>
+        
+        <!-- Center Reticle -->
+        <div class="crosshair" id="target-crosshair"></div>
+        
+        <!-- UI Overlays -->
+        <div class="scene-content">
+            <div class="label-container">
+                <div id="label-1" class="label">INDIA OVERVIEW</div>
+                <div id="label-2" class="label">VADODARA, GUJARAT</div>
+                <div id="label-3" class="label">HIMALAYAN RANGE</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Dependencies -->
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+
+    <script>
+        // 1. Initialize MapLibre with Esri ArcGIS Satellite Source
+        const map = new maplibregl.Map({
+            container: 'map',
+            style: {
+                version: 8,
+                sources: {
+                    'esri-satellite': {
+                        type: 'raster',
+                        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                        tileSize: 256
+                    }
+                },
+                layers: [{
+                    id: 'satellite',
+                    type: 'raster',
+                    source: 'esri-satellite',
+                    minzoom: 0,
+                    maxzoom: 20
+                }]
+            },
+            // Initial Camera State (Wide India)
+            center: [78.9629, 20.5937],
+            zoom: 3.8,
+            pitch: 0,
+            bearing: 0,
+            interactive: false, // Disabled for video rendering
+            fadeDuration: 0     // Prevent slow tile fading during fast scrub/render
+        });
+        window.map = map;
+
+        // 2. Register Synchronous HyperFrames Timeline
+        window.__timelines = window.__timelines || {};
+        const tl = gsap.timeline({ paused: true });
+        window.__timelines["india-map"] = tl;
+
+        // 3. Camera Proxy Object for GSAP 
+        // GSAP animates this object, and the onUpdate pushes the values to Maplibre
+        const cam = {
+            lng: 78.9629,
+            lat: 20.5937,
+            zoom: 3.8,
+            pitch: 0,
+            bearing: 0
+        };
+
+        const syncCamera = () => {
+            map.jumpTo({
+                center: [cam.lng, cam.lat],
+                zoom: cam.zoom,
+                pitch: cam.pitch,
+                bearing: cam.bearing
+            });
+        };
+
+        // ---------------------------------------------------------
+        // 4. ANIMATION CHOREOGRAPHY (15 Seconds Total)
+        // ---------------------------------------------------------
+
+        // [0.0s - 1.0s] : Initial Hold
+
+        // [1.0s - 5.0s] : MOVEMENT 1 - Dive to Vadodara
+        tl.to(cam, {
+            lng: 73.1812,
+            lat: 22.3072,
+            zoom: 11.5,
+            pitch: 65,
+            bearing: 45,
+            duration: 4,
+            ease: "power2.inOut",
+            onUpdate: syncCamera
+        }, 1.0);
+
+        // [5.0s - 9.0s] : MOVEMENT 2 - Linear Orbit around Vadodara
+        tl.to(cam, {
+            bearing: 135, // Rotate 90 degrees smoothly
+            duration: 4,
+            ease: "none", // Linear ease is best for continuous orbiting
+            onUpdate: syncCamera
+        }, 5.0);
+
+        // [9.0s - 13.0s] : MOVEMENT 3 - Sweeping flight up to the Himalayas
+        tl.to(cam, {
+            lng: 77.5000,
+            lat: 33.5000,
+            zoom: 8.5,
+            pitch: 75,
+            bearing: -15,
+            duration: 4,
+            ease: "power3.inOut",
+            onUpdate: syncCamera
+        }, 9.0);
+
+        // [13.0s - 15.0s] : MOVEMENT 4 - Final slow pull-back
+        tl.to(cam, {
+            zoom: 8.0,
+            pitch: 68,
+            duration: 2,
+            ease: "power1.out",
+            onUpdate: syncCamera
+        }, 13.0);
+
+        // ---------------------------------------------------------
+        // 5. UI OVERLAYS (Following Hyperframes Entrance Rules)
+        // ---------------------------------------------------------
+        
+        // HUD Crosshair Entrance
+        tl.fromTo("#target-crosshair", 
+            { scale: 0.2, opacity: 0 }, 
+            { scale: 1, opacity: 1, duration: 0.6, ease: "back.out(1.5)" }, 0.5);
+
+        // Label 1: Wide India Overview
+        tl.fromTo("#label-1", 
+            { y: 30, opacity: 0 }, 
+            { y: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, 0.6);
+        tl.to("#label-1", 
+            { opacity: 0, y: -20, duration: 0.4, ease: "power2.in" }, 4.5);
+
+        // Label 2: Vadodara Orbit
+        tl.fromTo("#label-2", 
+            { y: 30, opacity: 0 }, 
+            { y: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, 5.0);
+        tl.to("#label-2", 
+            { opacity: 0, y: -20, duration: 0.4, ease: "power2.in" }, 8.5);
+
+        // Label 3: Himalayan Flight
+        tl.fromTo("#label-3", 
+            { y: 30, opacity: 0 }, 
+            { y: 0, opacity: 1, duration: 0.7, ease: "power3.out" }, 9.5);
+        
+        // Final fade out at end of composition
+        tl.to("#label-3", { opacity: 0, duration: 0.5 }, 14.5);
+        tl.to("#target-crosshair", { opacity: 0, scale: 1.2, duration: 0.5 }, 14.5);
+
+    </script>
+</body>
+</html>
