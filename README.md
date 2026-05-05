@@ -13,15 +13,8 @@ This repository contains an experiment demonstrating how to create map animation
 The experiments successfully produced the following map animations. You can view the rendered output in the `examples_renders` directory:
 
 ### 1. Sequential GeoJSON Polygon Fill
-<video width="100%" controls>
-  <source src="examples_renders/sequential-geojson-polygon-fill.mp4" type="video/mp4">
-  Your browser does not support the video tag.
-</video>
+<video src="examples_renders/sequential-geojson-polygon-fill.mp4" width="100%" controls></video>
 
 ### 2. Topographical Smoke Sweep
-<video width="100%" controls>
-  <source src="examples_renders/topographical-smoke-sweep.mp4" type="video/mp4">
-  Your browser does not support the video tag.
-</video>
-
+<video src="examples_renders/topographical-smoke-sweep.mp4" width="100%" controls></video>
 ---
